@@ -40,11 +40,13 @@ main { padding: 22px; }
 
 .toolbar {
   margin-bottom: 15px;
+  display: flex;
+  gap: 10px;
 }
 
 #workspace {
   height: 65vh;
-  min-height: 420px;
+  min-height: 450px;
   position: relative;
   overflow: auto;
   background-color: #171c29;
@@ -52,17 +54,49 @@ main { padding: 22px; }
   background-size: 22px 22px;
   border: 1px solid #30394a;
   border-radius: 12px;
+  touch-action: pan-x pan-y;
+}
+
+#connections {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.connection {
+  fill: none;
+  stroke: #8b7cff;
+  stroke-width: 3;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.connection:hover {
+  stroke: #ff8585;
+  stroke-width: 5;
+}
+
+.temporary {
+  fill: none;
+  stroke: #aaa2ff;
+  stroke-width: 3;
+  stroke-dasharray: 7 5;
 }
 
 .node {
   position: absolute;
+  z-index: 2;
   width: 240px;
-  padding: 15px;
+  padding: 18px;
   background: #242c3c;
   border: 1px solid #7564ed;
   border-radius: 10px;
   cursor: grab;
   user-select: none;
+  touch-action: none;
 }
 
 .node:active { cursor: grabbing; }
@@ -76,6 +110,8 @@ main { padding: 22px; }
   color: white;
   border: 1px solid #41495d;
   border-radius: 5px;
+  user-select: text;
+  touch-action: auto;
 }
 
 .node button { margin-top: 10px; }
@@ -103,11 +139,11 @@ main { padding: 22px; }
   color: #c7c2ff;
   font-size: 12px;
   cursor: pointer;
+  touch-action: auto;
 }
 
 .file-drop.dragover {
   background: #34305c;
-  border-color: #b6aaff;
 }
 
 .file-list {
@@ -130,6 +166,26 @@ main { padding: 22px; }
   margin: 0 !important;
 }
 
+.port {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #8b7cff;
+  padding: 0;
+  margin: 0 !important;
+  z-index: 3;
+  touch-action: none;
+}
+
+.input-port { left: -10px; }
+.output-port { right: -10px; }
+
+.port:hover { background: #b6aaff; }
+
 .command {
   margin-top: 18px;
   display: flex;
@@ -150,6 +206,12 @@ main { padding: 22px; }
   color: #aaa2ff;
   margin-top: 12px;
 }
+
+.hint {
+  color: #a8b1c5;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
 </style>
 </head>
 
@@ -169,7 +231,18 @@ main { padding: 22px; }
   <button onclick="addNode()">+ Add Node</button>
 </div>
 
-<div id="workspace"></div>
+<div class="hint">
+  Drag nodes to move. Drag the right purple port
+  to another node's left port to connect them.
+  Click a connection line to delete it.
+</div>
+
+<div id="workspace">
+  <svg id="connections">
+    <g id="connection-lines"></g>
+    <path id="temporary-line" class="temporary" style="display:none"/>
+  </svg>
+</div>
 
 <div class="command">
   <input id="command"
@@ -184,6 +257,9 @@ main { padding: 22px; }
 <script>
 
 let nodeCount = 0;
+let connectionCount = 0;
+let connections = [];
+let activeConnection = null;
 
 const assistants = [
   "Research AI",
@@ -192,20 +268,117 @@ const assistants = [
   "Coding AI"
 ];
 
+const workspace = document.getElementById("workspace");
+const svg = document.getElementById("connections");
+const lines = document.getElementById("connection-lines");
+const tempLine = document.getElementById("temporary-line");
+
+function updateCanvasSize() {
+  svg.setAttribute("width",
+    Math.max(workspace.clientWidth, workspace.scrollWidth));
+  svg.setAttribute("height",
+    Math.max(workspace.clientHeight, workspace.scrollHeight));
+}
+
+function getPortPosition(port) {
+  const rect = port.getBoundingClientRect();
+  const parent = workspace.getBoundingClientRect();
+
+  return {
+    x: rect.left + rect.width / 2 - parent.left + workspace.scrollLeft,
+    y: rect.top + rect.height / 2 - parent.top + workspace.scrollTop
+  };
+}
+
+function makePath(a, b) {
+  const distance = Math.max(60, Math.abs(b.x - a.x) * 0.5);
+
+  return `M ${a.x} ${a.y}
+    C ${a.x + distance} ${a.y},
+      ${b.x - distance} ${b.y},
+      ${b.x} ${b.y}`;
+}
+
+function drawConnections() {
+  updateCanvasSize();
+  lines.innerHTML = "";
+
+  connections.forEach(connection => {
+    const source = document.getElementById(connection.source);
+    const target = document.getElementById(connection.target);
+
+    if (!source || !target) return;
+
+    const a = getPortPosition(source.querySelector(".output-port"));
+    const b = getPortPosition(target.querySelector(".input-port"));
+
+    const path = document.createElementNS(
+      "http://www.w3.org/2000/svg", "path"
+    );
+
+    path.setAttribute("d", makePath(a, b));
+    path.setAttribute("class", "connection");
+
+    path.onclick = () => {
+      connections = connections.filter(
+        item => item.id !== connection.id
+      );
+      drawConnections();
+      setStatus("Connection deleted.");
+    };
+
+    lines.appendChild(path);
+  });
+}
+
+function connectNodes(sourceId, targetId) {
+
+  if (sourceId === targetId) {
+    setStatus("A node cannot connect to itself.");
+    return;
+  }
+
+  if (connections.some(c =>
+    c.source === sourceId && c.target === targetId
+  )) {
+    setStatus("These nodes are already connected.");
+    return;
+  }
+
+  connections.push({
+    id: ++connectionCount,
+    source: sourceId,
+    target: targetId
+  });
+
+  drawConnections();
+  setStatus("Nodes connected successfully!");
+}
+
 function addNode() {
 
   nodeCount++;
 
+  const id = "node-" + nodeCount;
+
   const node = document.createElement("div");
 
+  node.id = id;
   node.className = "node";
-  node.style.left = (30 + (nodeCount - 1) * 25) + "px";
-  node.style.top = (30 + (nodeCount - 1) * 25) + "px";
+
+  node.style.left = (40 + (nodeCount - 1) * 35) + "px";
+  node.style.top = (40 + (nodeCount - 1) * 35) + "px";
 
   node.innerHTML = `
     <button class="delete">X</button>
 
     <strong>Node ${nodeCount}</strong>
+
+    <button class="port input-port"
+      title="Input connection"></button>
+
+    <button class="port output-port"
+      title="Output connection"></button>
 
     <span class="ai-label">TASK NAME</span>
     <input class="task" placeholder="Enter your task">
@@ -236,7 +409,15 @@ function addNode() {
   `;
 
   node.querySelector(".delete").onclick = () => {
+
+    connections = connections.filter(
+      c => c.source !== id && c.target !== id
+    );
+
     node.remove();
+    drawConnections();
+    setStatus("Node deleted.");
+
   };
 
   node.querySelector(".assistant").onchange = (e) => {
@@ -290,8 +471,7 @@ function addNode() {
     for (const file of newFiles) {
 
       if (!files.some(f =>
-        f.name === file.name &&
-        f.size === file.size
+        f.name === file.name && f.size === file.size
       )) {
         files.push(file);
       }
@@ -304,12 +484,12 @@ function addNode() {
 
   dropArea.onclick = () => fileInput.click();
 
-  fileInput.onchange = (e) => {
+  fileInput.onchange = e => {
     addFiles(e.target.files);
     fileInput.value = "";
   };
 
-  dropArea.ondragover = (e) => {
+  dropArea.ondragover = e => {
     e.preventDefault();
     dropArea.classList.add("dragover");
   };
@@ -318,25 +498,31 @@ function addNode() {
     dropArea.classList.remove("dragover");
   };
 
-  dropArea.ondrop = (e) => {
+  dropArea.ondrop = e => {
     e.preventDefault();
     dropArea.classList.remove("dragover");
     addFiles(e.dataTransfer.files);
   };
 
-  makeDraggable(node);
+  setupDragging(node);
+  setupConnection(node);
 
-  document.getElementById("workspace").appendChild(node);
+  workspace.appendChild(node);
+  drawConnections();
 
 }
 
-function makeDraggable(node) {
+function setupDragging(node) {
 
   let startX, startY, initialLeft, initialTop;
 
-  node.addEventListener("pointerdown", function(e) {
+  node.addEventListener("pointerdown", e => {
 
-    if (e.target.closest("button, input, select, .file-drop")) return;
+    if (e.target.closest(
+      "button, input, select, .file-drop"
+    )) return;
+
+    if (activeConnection) return;
 
     node.setPointerCapture(e.pointerId);
 
@@ -353,6 +539,8 @@ function makeDraggable(node) {
 
       node.style.top =
         Math.max(0, initialTop + ev.clientY - startY) + "px";
+
+      drawConnections();
 
     }
 
@@ -372,43 +560,121 @@ function makeDraggable(node) {
 
 }
 
+function setupConnection(node) {
+
+  const output = node.querySelector(".output-port");
+
+  output.addEventListener("pointerdown", e => {
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    activeConnection = {
+      source: node.id,
+      pointerId: e.pointerId
+    };
+
+    const start = getPortPosition(output);
+
+    tempLine.style.display = "block";
+    tempLine.setAttribute("d",
+      makePath(start, start)
+    );
+
+    output.setPointerCapture(e.pointerId);
+
+    function move(ev) {
+
+      const rect = workspace.getBoundingClientRect();
+
+      const end = {
+        x: ev.clientX - rect.left + workspace.scrollLeft,
+        y: ev.clientY - rect.top + workspace.scrollTop
+      };
+
+      tempLine.setAttribute("d", makePath(start, end));
+
+    }
+
+    function end(ev) {
+
+      const element = document.elementFromPoint(
+        ev.clientX, ev.clientY
+      );
+
+      const target = element?.closest(".input-port");
+
+      if (target) {
+        const targetNode = target.closest(".node");
+        connectNodes(node.id, targetNode.id);
+      } else {
+        setStatus("Connection cancelled.");
+      }
+
+      activeConnection = null;
+      tempLine.style.display = "none";
+
+      output.removeEventListener("pointermove", move);
+      output.removeEventListener("pointerup", end);
+      output.removeEventListener("pointercancel", cancel);
+
+    }
+
+    function cancel() {
+      activeConnection = null;
+      tempLine.style.display = "none";
+      output.removeEventListener("pointermove", move);
+      output.removeEventListener("pointerup", end);
+      output.removeEventListener("pointercancel", cancel);
+    }
+
+    output.addEventListener("pointermove", move);
+    output.addEventListener("pointerup", end);
+    output.addEventListener("pointercancel", cancel);
+
+  });
+
+}
+
+function setStatus(message) {
+  document.getElementById("status").textContent = message;
+}
+
 function runWorkflow() {
 
   const command =
     document.getElementById("command").value;
 
-  const nodes =
-    document.querySelectorAll(".node");
+  const nodes = document.querySelectorAll(".node");
 
   if (!command.trim()) {
-    document.getElementById("status").textContent =
-      "Please enter a command first.";
+    setStatus("Please enter a command first.");
     return;
   }
 
   if (nodes.length === 0) {
-    document.getElementById("status").textContent =
-      "Please add an AI node first.";
+    setStatus("Please add an AI node first.");
     return;
   }
 
   for (const node of nodes) {
-
     if (!node.querySelector(".assistant").value) {
-      document.getElementById("status").textContent =
-        "Please select an AI Assistant for every node.";
+      setStatus("Please select an AI Assistant for every node.");
       return;
     }
-
   }
 
-  document.getElementById("status").textContent =
+  setStatus(
     "Demo ready! " + nodes.length +
-    " AI Assistant(s) and their files are configured.";
+    " AI node(s), " + connections.length +
+    " connection(s) configured."
+  );
 
 }
 
-</script>
+workspace.addEventListener("scroll", drawConnections);
+window.addEventListener("resize", drawConnections);
 
+</script>
 </body>
 </html>

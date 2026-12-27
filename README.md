@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FlowAI - AI Workflow Builder</title>
+<title>FlowAI - Workflow Builder</title>
 
 <style>
 * { box-sizing: border-box; }
@@ -39,14 +39,12 @@ button {
 main { padding: 22px; }
 
 .toolbar {
-  display: flex;
-  gap: 10px;
   margin-bottom: 15px;
 }
 
 #workspace {
   height: 65vh;
-  min-height: 400px;
+  min-height: 420px;
   position: relative;
   overflow: auto;
   background-color: #171c29;
@@ -58,7 +56,7 @@ main { padding: 22px; }
 
 .node {
   position: absolute;
-  width: 220px;
+  width: 240px;
   padding: 15px;
   background: #242c3c;
   border: 1px solid #7564ed;
@@ -80,8 +78,6 @@ main { padding: 22px; }
   border-radius: 5px;
 }
 
-.node select { cursor: pointer; }
-
 .node button { margin-top: 10px; }
 
 .delete {
@@ -95,6 +91,43 @@ main { padding: 22px; }
   margin-top: 12px;
   color: #aaa2ff;
   font-size: 12px;
+}
+
+.file-drop {
+  margin-top: 12px;
+  padding: 15px 8px;
+  border: 1px dashed #8b7cff;
+  border-radius: 8px;
+  text-align: center;
+  background: #1b2232;
+  color: #c7c2ff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.file-drop.dragover {
+  background: #34305c;
+  border-color: #b6aaff;
+}
+
+.file-list {
+  font-size: 12px;
+  color: #a9d9b8;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.file-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.remove-file {
+  background: #b84050;
+  padding: 3px 6px;
+  margin: 0 !important;
 }
 
 .command {
@@ -117,7 +150,6 @@ main { padding: 22px; }
   color: #aaa2ff;
   margin-top: 12px;
 }
-
 </style>
 </head>
 
@@ -167,9 +199,8 @@ function addNode() {
   const node = document.createElement("div");
 
   node.className = "node";
-
-  node.style.left = (30 + (nodeCount - 1) * 30) + "px";
-  node.style.top = (30 + (nodeCount - 1) * 30) + "px";
+  node.style.left = (30 + (nodeCount - 1) * 25) + "px";
+  node.style.top = (30 + (nodeCount - 1) * 25) + "px";
 
   node.innerHTML = `
     <button class="delete">X</button>
@@ -177,9 +208,7 @@ function addNode() {
     <strong>Node ${nodeCount}</strong>
 
     <span class="ai-label">TASK NAME</span>
-
-    <input class="task"
-      placeholder="Enter your task">
+    <input class="task" placeholder="Enter your task">
 
     <span class="ai-label">SELECT AI ASSISTANT</span>
 
@@ -189,6 +218,19 @@ function addNode() {
         `<option value="${ai}">${ai}</option>`
       ).join("")}
     </select>
+
+    <span class="ai-label">UPLOAD FILES</span>
+
+    <div class="file-drop">
+      📁 Drop files here<br><br>
+      Or click to browse
+    </div>
+
+    <input type="file" class="file-input"
+      multiple hidden
+      accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.png,.jpg,.jpeg">
+
+    <div class="file-list"></div>
 
     <span class="ai-label">STATUS: READY</span>
   `;
@@ -201,14 +243,85 @@ function addNode() {
 
     const label = node.querySelector(".ai-label:last-child");
 
-    if (e.target.value) {
-      label.textContent = "● " + e.target.value + " SELECTED";
-      label.style.color = "#72d6a0";
-    } else {
-      label.textContent = "STATUS: READY";
-      label.style.color = "#aaa2ff";
+    label.textContent = e.target.value
+      ? "● " + e.target.value + " SELECTED"
+      : "STATUS: READY";
+
+    label.style.color = "#72d6a0";
+
+  };
+
+  const dropArea = node.querySelector(".file-drop");
+  const fileInput = node.querySelector(".file-input");
+  const fileList = node.querySelector(".file-list");
+
+  let files = [];
+
+  function showFiles() {
+
+    fileList.innerHTML = "";
+
+    files.forEach((file, index) => {
+
+      const item = document.createElement("div");
+      item.className = "file-item";
+
+      const name = document.createElement("span");
+      name.textContent = "📄 " + file.name;
+
+      const remove = document.createElement("button");
+      remove.className = "remove-file";
+      remove.textContent = "X";
+
+      remove.onclick = () => {
+        files.splice(index, 1);
+        showFiles();
+      };
+
+      item.append(name, remove);
+      fileList.appendChild(item);
+
+    });
+
+  }
+
+  function addFiles(newFiles) {
+
+    for (const file of newFiles) {
+
+      if (!files.some(f =>
+        f.name === file.name &&
+        f.size === file.size
+      )) {
+        files.push(file);
+      }
+
     }
 
+    showFiles();
+
+  }
+
+  dropArea.onclick = () => fileInput.click();
+
+  fileInput.onchange = (e) => {
+    addFiles(e.target.files);
+    fileInput.value = "";
+  };
+
+  dropArea.ondragover = (e) => {
+    e.preventDefault();
+    dropArea.classList.add("dragover");
+  };
+
+  dropArea.ondragleave = () => {
+    dropArea.classList.remove("dragover");
+  };
+
+  dropArea.ondrop = (e) => {
+    e.preventDefault();
+    dropArea.classList.remove("dragover");
+    addFiles(e.dataTransfer.files);
   };
 
   makeDraggable(node);
@@ -223,7 +336,7 @@ function makeDraggable(node) {
 
   node.addEventListener("pointerdown", function(e) {
 
-    if (e.target.closest("button, input, select")) return;
+    if (e.target.closest("button, input, select, .file-drop")) return;
 
     node.setPointerCapture(e.pointerId);
 
@@ -268,28 +381,22 @@ function runWorkflow() {
     document.querySelectorAll(".node");
 
   if (!command.trim()) {
-
     document.getElementById("status").textContent =
       "Please enter a command first.";
-
     return;
   }
 
   if (nodes.length === 0) {
-
     document.getElementById("status").textContent =
       "Please add an AI node first.";
-
     return;
   }
 
   for (const node of nodes) {
 
     if (!node.querySelector(".assistant").value) {
-
       document.getElementById("status").textContent =
         "Please select an AI Assistant for every node.";
-
       return;
     }
 
@@ -297,7 +404,7 @@ function runWorkflow() {
 
   document.getElementById("status").textContent =
     "Demo ready! " + nodes.length +
-    " AI Assistant(s) configured.";
+    " AI Assistant(s) and their files are configured.";
 
 }
 

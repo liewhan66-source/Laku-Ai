@@ -1,0 +1,331 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Laku AI - Workflow Builder</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #10131c;
+    color: white;
+    font-family: Arial, sans-serif;
+}
+
+header {
+    height: 65px;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #191e2b;
+    border-bottom: 1px solid #30394a;
+}
+
+.logo {
+    font-size: 23px;
+    font-weight: bold;
+}
+
+.logo span {
+    color: #8b7cff;
+}
+
+button {
+    background: #7564ed;
+    border: none;
+    color: white;
+    padding: 11px 17px;
+    border-radius: 7px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #897aff;
+}
+
+main {
+    padding: 25px;
+}
+
+.toolbar {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+#workspace {
+    height: 65vh;
+    min-height: 380px;
+    position: relative;
+    overflow: auto;
+    background-color: #171c29;
+    background-image: radial-gradient(#41495d 1px, transparent 1px);
+    background-size: 22px 22px;
+    border: 1px solid #30394a;
+    border-radius: 12px;
+}
+
+.node {
+    position: absolute;
+    width: 210px;
+    padding: 16px;
+    background: #242c3c;
+    border: 1px solid #7564ed;
+    border-radius: 10px;
+}
+
+.node input {
+    width: 100%;
+    margin-top: 12px;
+    padding: 9px;
+    background: #151a25;
+    color: white;
+    border: 1px solid #41495d;
+    border-radius: 5px;
+}
+
+.node button {
+    margin-top: 10px;
+    width: 100%;
+}
+
+.ai-selected {
+    margin-top: 12px;
+    font-size: 13px;
+    color: #a9a3ff;
+}
+
+.modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    justify-content: center;
+    align-items: center;
+    z-index: 100;
+    padding: 20px;
+}
+
+.modal-content {
+    background: #242c3c;
+    border: 1px solid #7564ed;
+    padding: 25px;
+    border-radius: 12px;
+    width: 100%;
+    max-width: 320px;
+}
+
+.modal-content h3 {
+    margin-top: 0;
+}
+
+.modal-content button {
+    width: 100%;
+    margin-top: 12px;
+}
+
+.cancel-button {
+    background: #41495d;
+}
+
+#status {
+    color: #a9a3ff;
+    margin-top: 15px;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+    <div class="logo">Laku<span>AI</span></div>
+    <button onclick="runWorkflow()">▶ Run Workflow</button>
+</header>
+
+<main>
+
+    <h2>My Workspace</h2>
+    <p>Build your own AI workflow.</p>
+
+    <div class="toolbar">
+        <button onclick="addNode()">+ Add Node</button>
+    </div>
+
+    <div id="workspace"></div>
+
+    <div id="status">
+        Ready to build your workflow.
+    </div>
+
+</main>
+
+<!-- AI Selection Modal -->
+
+<div class="modal" id="aiModal">
+
+    <div class="modal-content">
+
+        <h3>Select AI Model</h3>
+
+        <button onclick="selectAI('OpenAI GPT')">
+            OpenAI GPT
+        </button>
+
+        <button onclick="selectAI('Anthropic Claude')">
+            Anthropic Claude
+        </button>
+
+        <button onclick="selectAI('Google Gemini')">
+            Google Gemini
+        </button>
+
+        <button class="cancel-button" onclick="closeModal()">
+            Cancel
+        </button>
+
+    </div>
+
+</div>
+
+<script>
+
+let nodeCount = 0;
+let selectedNode = null;
+
+// Create Node
+
+function addNode() {
+
+    nodeCount++;
+
+    const node = document.createElement("div");
+
+    node.className = "node";
+    node.id = "node-" + nodeCount;
+
+    node.style.left = (30 + nodeCount * 35) + "px";
+    node.style.top = (30 + nodeCount * 35) + "px";
+
+    node.innerHTML = `
+        <strong>AI Assistant ${nodeCount}</strong>
+
+        <input
+            type="text"
+            placeholder="Task name"
+            class="task-input"
+        >
+
+        <button class="select-button">
+            + Select AI
+        </button>
+
+        <div class="ai-selected">
+            AI: Not selected
+        </div>
+    `;
+
+    node.querySelector(".select-button").addEventListener(
+        "click",
+        function() {
+            openModal(node.id);
+        }
+    );
+
+    document.getElementById("workspace").appendChild(node);
+
+    document.getElementById("status").textContent =
+        "Node " + nodeCount + " created successfully.";
+
+}
+
+// Open AI Selection
+
+function openModal(nodeId) {
+
+    selectedNode = nodeId;
+
+    document.getElementById("aiModal").style.display = "flex";
+
+}
+
+// Select AI
+
+function selectAI(model) {
+
+    if (!selectedNode) return;
+
+    const node = document.getElementById(selectedNode);
+
+    if (node) {
+
+        node.querySelector(".ai-selected").textContent =
+            "AI: " + model;
+
+        document.getElementById("status").textContent =
+            model + " selected successfully.";
+
+    }
+
+    closeModal();
+
+}
+
+// Close Modal
+
+function closeModal() {
+
+    document.getElementById("aiModal").style.display = "none";
+
+    selectedNode = null;
+
+}
+
+// Close modal when clicking outside
+
+document.getElementById("aiModal").addEventListener(
+    "click",
+    function(event) {
+
+        if (event.target === this) {
+            closeModal();
+        }
+
+    }
+);
+
+// Run Workflow Demo
+
+function runWorkflow() {
+
+    const nodes = document.querySelectorAll(".node");
+
+    if (nodes.length === 0) {
+
+        document.getElementById("status").textContent =
+            "Please create a Node first.";
+
+        return;
+
+    }
+
+    document.getElementById("status").textContent =
+        "Workflow demo ready. Backend integration pending.";
+
+}
+
+// Create first Node
+
+addNode();
+
+</script>
+
+</body>
+</html>

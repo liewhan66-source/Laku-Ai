@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FlowAI Workflow Builder</title>
+<title>FlowAI - AI Workflow Builder</title>
 
 <style>
 * { box-sizing: border-box; }
@@ -31,7 +31,7 @@ button {
   background: #7564ed;
   color: white;
   border: none;
-  padding: 10px 15px;
+  padding: 10px 14px;
   border-radius: 7px;
   cursor: pointer;
 }
@@ -48,7 +48,7 @@ main { padding: 22px; }
   height: 65vh;
   min-height: 400px;
   position: relative;
-  overflow: hidden;
+  overflow: auto;
   background-color: #171c29;
   background-image: radial-gradient(#41495d 1px, transparent 1px);
   background-size: 22px 22px;
@@ -58,7 +58,7 @@ main { padding: 22px; }
 
 .node {
   position: absolute;
-  width: 200px;
+  width: 220px;
   padding: 15px;
   background: #242c3c;
   border: 1px solid #7564ed;
@@ -69,23 +69,32 @@ main { padding: 22px; }
 
 .node:active { cursor: grabbing; }
 
-.node input {
+.node input,
+.node select {
   width: 100%;
-  margin-top: 12px;
-  padding: 9px;
+  margin-top: 10px;
+  padding: 10px;
   background: #151a25;
   color: white;
   border: 1px solid #41495d;
   border-radius: 5px;
-  user-select: text;
 }
+
+.node select { cursor: pointer; }
 
 .node button { margin-top: 10px; }
 
 .delete {
-  background: #b84050;
   float: right;
+  background: #b84050;
   padding: 5px 8px;
+}
+
+.ai-label {
+  display: block;
+  margin-top: 12px;
+  color: #aaa2ff;
+  font-size: 12px;
 }
 
 .command {
@@ -108,6 +117,7 @@ main { padding: 22px; }
   color: #aaa2ff;
   margin-top: 12px;
 }
+
 </style>
 </head>
 
@@ -119,58 +129,101 @@ main { padding: 22px; }
 </header>
 
 <main>
-  <h2>My Workspace</h2>
-  <p>Build your own AI workflow.</p>
 
-  <div class="toolbar">
-    <button onclick="addNode()">+ Add Node</button>
-  </div>
+<h2>My Workspace</h2>
+<p>Build your own AI workflow.</p>
 
-  <div id="workspace"></div>
+<div class="toolbar">
+  <button onclick="addNode()">+ Add Node</button>
+</div>
 
-  <div class="command">
-    <input id="command" placeholder="Tell your AI what to do...">
-    <button onclick="runWorkflow()">Run</button>
-  </div>
+<div id="workspace"></div>
 
-  <div id="status">Ready to build your workflow.</div>
+<div class="command">
+  <input id="command"
+    placeholder="Tell your AI what to do...">
+  <button onclick="runWorkflow()">Run</button>
+</div>
+
+<div id="status">Ready to build your workflow.</div>
+
 </main>
 
 <script>
+
 let nodeCount = 0;
 
+const assistants = [
+  "Research AI",
+  "Writing AI",
+  "Data Analyst AI",
+  "Coding AI"
+];
+
 function addNode() {
+
   nodeCount++;
 
   const node = document.createElement("div");
+
   node.className = "node";
 
-  node.style.left = (30 + nodeCount * 25) + "px";
-  node.style.top = (30 + nodeCount * 25) + "px";
+  node.style.left = (30 + (nodeCount - 1) * 30) + "px";
+  node.style.top = (30 + (nodeCount - 1) * 30) + "px";
 
   node.innerHTML = `
     <button class="delete">X</button>
-    <strong>AI Assistant ${nodeCount}</strong>
-    <input placeholder="Enter task name">
-    <button class="selectAI">+ Select AI</button>
+
+    <strong>Node ${nodeCount}</strong>
+
+    <span class="ai-label">TASK NAME</span>
+
+    <input class="task"
+      placeholder="Enter your task">
+
+    <span class="ai-label">SELECT AI ASSISTANT</span>
+
+    <select class="assistant">
+      <option value="">Choose an AI Assistant</option>
+      ${assistants.map(ai =>
+        `<option value="${ai}">${ai}</option>`
+      ).join("")}
+    </select>
+
+    <span class="ai-label">STATUS: READY</span>
   `;
 
-  node.querySelector(".delete").onclick = () => node.remove();
+  node.querySelector(".delete").onclick = () => {
+    node.remove();
+  };
 
-  node.querySelector(".selectAI").onclick = () => {
-    alert("AI Assistant selection coming soon!");
+  node.querySelector(".assistant").onchange = (e) => {
+
+    const label = node.querySelector(".ai-label:last-child");
+
+    if (e.target.value) {
+      label.textContent = "● " + e.target.value + " SELECTED";
+      label.style.color = "#72d6a0";
+    } else {
+      label.textContent = "STATUS: READY";
+      label.style.color = "#aaa2ff";
+    }
+
   };
 
   makeDraggable(node);
 
   document.getElementById("workspace").appendChild(node);
+
 }
 
 function makeDraggable(node) {
+
   let startX, startY, initialLeft, initialTop;
 
   node.addEventListener("pointerdown", function(e) {
-    if (e.target.closest("button, input")) return;
+
+    if (e.target.closest("button, input, select")) return;
 
     node.setPointerCapture(e.pointerId);
 
@@ -181,39 +234,74 @@ function makeDraggable(node) {
     initialTop = node.offsetTop;
 
     function move(ev) {
-      const workspace = document.getElementById("workspace");
-      const maxLeft = workspace.clientWidth - node.offsetWidth;
-      const maxTop = workspace.clientHeight - node.offsetHeight;
 
-      node.style.left = Math.max(0, Math.min(maxLeft,
-        initialLeft + ev.clientX - startX)) + "px";
+      node.style.left =
+        Math.max(0, initialLeft + ev.clientX - startX) + "px";
 
-      node.style.top = Math.max(0, Math.min(maxTop,
-        initialTop + ev.clientY - startY)) + "px";
+      node.style.top =
+        Math.max(0, initialTop + ev.clientY - startY) + "px";
+
     }
 
     function end() {
+
       node.removeEventListener("pointermove", move);
       node.removeEventListener("pointerup", end);
       node.removeEventListener("pointercancel", end);
+
     }
 
     node.addEventListener("pointermove", move);
     node.addEventListener("pointerup", end);
     node.addEventListener("pointercancel", end);
+
   });
+
 }
 
 function runWorkflow() {
-  const command = document.getElementById("command").value;
+
+  const command =
+    document.getElementById("command").value;
+
+  const nodes =
+    document.querySelectorAll(".node");
+
+  if (!command.trim()) {
+
+    document.getElementById("status").textContent =
+      "Please enter a command first.";
+
+    return;
+  }
+
+  if (nodes.length === 0) {
+
+    document.getElementById("status").textContent =
+      "Please add an AI node first.";
+
+    return;
+  }
+
+  for (const node of nodes) {
+
+    if (!node.querySelector(".assistant").value) {
+
+      document.getElementById("status").textContent =
+        "Please select an AI Assistant for every node.";
+
+      return;
+    }
+
+  }
 
   document.getElementById("status").textContent =
-    command.trim()
-      ? "Demo workflow started: " + command
-      : "Please enter a command first.";
+    "Demo ready! " + nodes.length +
+    " AI Assistant(s) configured.";
+
 }
+
 </script>
 
 </body>
 </html>
-
